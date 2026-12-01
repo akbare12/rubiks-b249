@@ -61,26 +61,26 @@ for (const id of ids) {
   best.set(id, { facelets, sol });
 }
 
-// One bounded re-solve per cube, worst first, at most three attempts:
-// a fourth attempt hangs proving exhaustion. Fresh calls only, never next().
-// Target depth is best-1 on purpose: a fresh search at maxDepth M returns
-// the first solution at most M long in DFS order, landing near M, so
-// best-1 forces exactly one step shorter (18 -> 16 on i003/i007) instead of
-// stopping at the incumbent length. ProbeMax 75000, measured: cap 60000
-// fails i003 fresh ("Error 8") while 75000 finds 16; i008 stays 19 and
-// i009 stays 18 (both fail at every cap tested: 60k/75k/90k, fresh and
-// next()). i009 is never attempted (3 attempts max, worst first) which is
-// good: its re-solve burns ~9s CPU and always fails.
+// One re-solve per cube, instance order, at most three attempts: the first
+// three cubes (in input order) whose incumbent is >= 18. Fresh calls only,
+// never next(). Target depth is best-1: a fresh search at maxDepth M returns
+// the first solution at most M long in DFS order, landing near M, so best-1
+// forces one step shorter. ProbeMin 5000 / probeMax 1e9, measured (b254):
+// i003 -> 16 (3.24s), i007 -> 16 (2.03s), i008 -> 18 (30.98s). probeMin 0
+// kills the early phase-2 tries and only reaches 810.338. i009 is never
+// attempted (4th in line): it has no solution <= 17 in budget, and a
+// probeMax-1e9 re-solve on a cube with no shorter solution would grind
+// until the wall clock kills the run. Never a 4th attempt.
 const cands = ids
   .map((id) => ({ id, len: tokensOf(best.get(id).sol).length }))
   .filter((c) => c.len >= 18)
-  .sort((a, b) => b.len - a.len || (a.id < b.id ? -1 : 1));
+  .slice(0, 3);
 let attempts = 0;
 for (const c of cands) {
   if (attempts >= 3) break;
   attempts++;
   const rec = best.get(c.id);
-  const shorter = solveFresh(rec.facelets, c.len - 1, 75000, 0);
+  const shorter = solveFresh(rec.facelets, c.len - 1, 1e9, 5000, 0);
   if (shorter !== null && replays(rec.facelets, shorter)) {
     const slen = tokensOf(shorter).length;
     if (slen < c.len) best.set(c.id, { facelets: rec.facelets, sol: shorter });
